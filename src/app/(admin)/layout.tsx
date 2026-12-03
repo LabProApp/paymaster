@@ -3,7 +3,7 @@ import { requireAdminUser } from "@/lib/auth/session";
 import { getActiveCompany } from "@/lib/auth/company-context";
 import { signOut } from "@/app/(auth)/actions";
 import { switchActiveCompany } from "./actions";
-import { AdminNav } from "./admin-nav";
+import { Sidebar } from "./sidebar";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const user = await requireAdminUser();
@@ -11,16 +11,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   return (
     <div className="flex min-h-screen">
-      <aside className="flex w-64 shrink-0 flex-col border-r border-border bg-white">
-        <div className="border-b border-border px-5 py-4">
-          <span className="text-lg font-semibold text-primary-dark">PayMaster</span>
-          <p className="text-xs text-text-muted">Admin Portal</p>
-        </div>
-        <AdminNav roleCode={activeCompany?.roleCode} />
-      </aside>
+      <Sidebar roleCode={activeCompany?.roleCode} />
 
       <div className="flex flex-1 flex-col">
-        <header className="flex h-14 items-center justify-between border-b border-border bg-white px-6">
+        <header className="flex h-14 items-center justify-between border-b border-border bg-white px-6 shadow-sm">
           <div className="flex items-center gap-3">
             {user.memberships.length > 1 ? (
               <form action={switchActiveCompany} className="flex items-center gap-2">
@@ -51,6 +45,14 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             <Link href="/me" className="text-sm text-text-muted hover:text-primary">
               My self-service view
             </Link>
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary-light text-xs font-semibold text-primary-dark">
+              {user.fullName
+                .split(" ")
+                .map((p) => p[0])
+                .slice(0, 2)
+                .join("")
+                .toUpperCase()}
+            </span>
             <span className="text-sm text-foreground">{user.fullName}</span>
             <form action={signOut}>
               <button type="submit" className="text-sm text-text-muted hover:text-danger">

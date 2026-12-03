@@ -15,6 +15,7 @@ import {
   FileSpreadsheet,
   ScrollText,
   ClipboardCheck,
+  FileClock,
 } from "lucide-react";
 
 interface NavItem {
@@ -24,42 +25,93 @@ interface NavItem {
   roles?: RoleCode[];
 }
 
-const NAV_ITEMS: NavItem[] = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/employees", label: "Employees", icon: Users, roles: ["company_admin", "hr_user", "payroll_admin"] },
-  { href: "/organization", label: "Organization", icon: Building2, roles: ["company_admin", "hr_user"] },
-  { href: "/compensation/components", label: "Compensation", icon: Wallet, roles: ["company_admin", "payroll_admin"] },
-  { href: "/payroll", label: "Payroll", icon: Calculator, roles: ["company_admin", "payroll_admin", "approver"] },
-  { href: "/declarations", label: "Declarations", icon: ClipboardCheck, roles: ["company_admin", "payroll_admin", "approver"] },
-  { href: "/tax-config", label: "Tax Configuration", icon: ScrollText, roles: ["company_admin"] },
-  { href: "/reports", label: "Reports", icon: FileSpreadsheet, roles: ["company_admin", "payroll_admin"] },
-  { href: "/audit-log", label: "Audit Log", icon: ScrollText, roles: ["company_admin"] },
-  { href: "/users", label: "Users & Roles", icon: ShieldCheck, roles: ["company_admin"] },
-  { href: "/company-settings", label: "Company Settings", icon: Settings, roles: ["company_admin"] },
+interface NavSection {
+  heading: string;
+  items: NavItem[];
+}
+
+const NAV_SECTIONS: NavSection[] = [
+  {
+    heading: "Overview",
+    items: [{ href: "/dashboard", label: "Dashboard", icon: LayoutDashboard }],
+  },
+  {
+    heading: "Workforce",
+    items: [
+      { href: "/employees", label: "Employees", icon: Users, roles: ["company_admin", "hr_user", "payroll_admin"] },
+      { href: "/organization", label: "Organization", icon: Building2, roles: ["company_admin", "hr_user"] },
+    ],
+  },
+  {
+    heading: "Payroll",
+    items: [
+      { href: "/compensation/components", label: "Compensation", icon: Wallet, roles: ["company_admin", "payroll_admin"] },
+      { href: "/payroll", label: "Payroll Runs", icon: Calculator, roles: ["company_admin", "payroll_admin", "approver"] },
+    ],
+  },
+  {
+    heading: "Tax & Compliance",
+    items: [
+      { href: "/declarations", label: "Declarations", icon: ClipboardCheck, roles: ["company_admin", "payroll_admin", "approver"] },
+      { href: "/tax-config", label: "Tax Configuration", icon: ScrollText, roles: ["company_admin"] },
+    ],
+  },
+  {
+    heading: "Insights",
+    items: [
+      { href: "/reports", label: "Reports", icon: FileSpreadsheet, roles: ["company_admin", "payroll_admin"] },
+      { href: "/audit-log", label: "Audit Log", icon: FileClock, roles: ["company_admin"] },
+    ],
+  },
+  {
+    heading: "Administration",
+    items: [
+      { href: "/users", label: "Users & Roles", icon: ShieldCheck, roles: ["company_admin"] },
+      { href: "/company-settings", label: "Company Settings", icon: Settings, roles: ["company_admin"] },
+    ],
+  },
 ];
 
-export function AdminNav({ roleCode }: { roleCode?: RoleCode }) {
+export function AdminNav({ roleCode, collapsed }: { roleCode?: RoleCode; collapsed?: boolean }) {
   const pathname = usePathname();
 
-  const items = NAV_ITEMS.filter((item) => !item.roles || !roleCode || item.roles.includes(roleCode));
-
   return (
-    <nav className="flex-1 space-y-1 p-3">
-      {items.map((item) => {
-        const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-        const Icon = item.icon;
+    <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+      {NAV_SECTIONS.map((section) => {
+        const items = section.items.filter((item) => !item.roles || !roleCode || item.roles.includes(roleCode));
+        if (items.length === 0) return null;
+
         return (
-          <Link
-            key={item.href}
-            href={item.href}
-            className={cn(
-              "flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium",
-              active ? "bg-primary-light text-primary-dark" : "text-text-muted hover:bg-surface-muted",
+          <div key={section.heading}>
+            {!collapsed && (
+              <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-sidebar-text/60">
+                {section.heading}
+              </p>
             )}
-          >
-            <Icon className="h-4 w-4" />
-            {item.label}
-          </Link>
+            <div className="space-y-0.5">
+              {items.map((item) => {
+                const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                const Icon = item.icon;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    title={collapsed ? item.label : undefined}
+                    className={cn(
+                      "group flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                      collapsed && "justify-center px-2",
+                      active
+                        ? "bg-sidebar-active text-sidebar-text-active shadow-sm"
+                        : "text-sidebar-text hover:bg-sidebar-hover hover:text-sidebar-text-active",
+                    )}
+                  >
+                    <Icon className="h-[18px] w-[18px] shrink-0" />
+                    {!collapsed && <span className="truncate">{item.label}</span>}
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
         );
       })}
     </nav>

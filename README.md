@@ -183,7 +183,26 @@ Fill in `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and
 email (see "Google SMTP setup" below) — leave them blank to run without email; `sendEmail()` just
 no-ops.
 
-### 6. Run the app
+### 6. Full demo dataset (optional)
+
+Once `.env.local` is filled in and `supabase/seed.sql` has been applied, `npm run seed:demo`
+populates every screen with realistic, clearly-fictitious data: 8 employees across 3
+departments/2 locations, a shared salary structure, 4 payroll runs in different lifecycle states
+(paid/finalized/pending approval), a confirmed login per employee, and a full set of tax
+declarations/HRA/prior-employer data for one employee. It also promotes the seeded FY2025-26 and
+FY2026-27 tax years to `active` — **for demo purposes only**; see "Before using this with real
+employee data" before doing this against anything real. Uses the service role key directly (via
+`tsx`, bypassing RLS and Next.js), so only ever run it against a dev/demo Supabase project:
+
+```bash
+npm run seed:demo
+```
+
+It's idempotent-ish — re-running skips employees/components/templates that already exist, but
+will create duplicate payroll runs if you've since changed a run's period. Safe to re-run on a
+project that only this script has touched.
+
+### 7. Run the app
 
 ```bash
 npm run dev
