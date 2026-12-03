@@ -19,7 +19,9 @@ export async function GET(request: NextRequest) {
   const user = await requireAdminUser();
   const activeCompany = await getActiveCompany(user);
   if (!activeCompany) return new Response("No active company selected.", { status: 400 });
-  const allowed = user.isSuperAdmin || ["company_admin", "payroll_admin", "approver"].includes(activeCompany.roleCode);
+  // Matches the 'reports.export' permission holders (company_admin, payroll_admin) — approver
+  // can view and review declarations but exporting data is a distinct, narrower permission.
+  const allowed = user.isSuperAdmin || ["company_admin", "payroll_admin"].includes(activeCompany.roleCode);
   if (!allowed) return new Response("Not authorized.", { status: 403 });
 
   const financialYear = request.nextUrl.searchParams.get("financialYear") || financialYearLabel();

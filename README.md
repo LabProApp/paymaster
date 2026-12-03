@@ -3,15 +3,17 @@
 Indian employee payroll, compensation management, income tax estimation, employee self-service,
 and payroll reporting. Built with Next.js (App Router) + TypeScript, Tailwind, and Supabase.
 
-**Status: Phases 1–4 implemented (Foundation, Compensation & Payroll, Tax & Declarations,
-Reporting & Enhancements).** Auth/RBAC/company/employee management, salary structures/payroll
-processing/payslips, the tax estimation engine with declarations, Excel reporting, transactional
-email, the audit log viewer, and an indicative ITR planning tool are all working. See "What's
-intentionally not built yet" and "Before using this with real employee data" — the tax engine in
-particular has documented, deliberate limitations (surcharge marginal relief, loss set-off) and
-all seeded tax rules remain in **draft** status until a qualified professional reviews them.
-Phase 5 (hardening/deployment docs) is next — do not use this for real payroll or tax calculations
-until that review is complete.
+**Status: Phases 1–5 implemented (Foundation; Compensation & Payroll; Tax & Declarations;
+Reporting & Enhancements; Hardening).** Auth/RBAC/company/employee management, salary
+structures/payroll processing/payslips, the tax estimation engine with declarations, Excel
+reporting, transactional email, the audit log viewer, and an indicative ITR planning tool are all
+working, and have been through the Phase 5 security/RLS/calculation review (see "Phase 5 — security
+review" below). See "What's intentionally not built yet" and "Before using this with real employee
+data" — the tax engine in particular has documented, deliberate limitations (surcharge marginal
+relief, loss set-off) and all seeded tax rules remain in **draft** status until a qualified
+professional reviews them. **This review was performed by an AI coding assistant, not a licensed
+security auditor or chartered accountant — it does not substitute for either before production use
+with real payroll or tax data.**
 
 ## Phase 1 — what's implemented
 
@@ -240,6 +242,85 @@ independently computed expected values (e.g. BASIC/HRA/employer-PF math and tax 
 by hand), not just against the implementation's own logic. Phase 1 has no calculation logic to
 test (it's CRUD + auth wiring).
 
+## Phase 5 — security review
+
+This was a code-and-config review (reading every RLS policy, re-running the full verification
+loop, and tightening a few permission checks), not a penetration test and not a substitute for an
+independent security audit before production use. Findings:
+
+- **Export permissions tightened.** The payroll-register and declaration-status Excel exports
+  originally allowed the `approver` role (which can view and approve payroll/declarations) to also
+  export them. `reports.export` is a separate, narrower permission held only by `company_admin` and
+  `payroll_admin` in the seeded role/permission matrix (`supabase/migrations/0002_core_tables.sql`).
+  Both routes now check `["company_admin", "payroll_admin"]` to match — approvers can still view
+  everything they need to approve a run, they just can't pull a spreadsheet of it.
+- **RLS policy pass.** Re-read every policy across all 16 migrations for the three things most
+  likely to go wrong in a multi-tenant RLS design: (1) a `using`/`with check` clause that's missing
+  entirely (silently permissive under Postgres' default-deny, so this manifests as "nobody can do
+  X", not a leak — none found uncaught); (2) a clause that accidentally allows cross-company access
+  (every per-row policy here joins back to `company_id` via a `has_company_permission`/
+  `is_company_member` `SECURITY DEFINER` call — no gaps found beyond the global/company-null
+  `tax_years` case already fixed during Phase 3); (3) write policies broader than their matching
+  select policy. No new issues found beyond the export-permission mismatch above.
+- **Formula injection.** Verified `sanitizeCell()` (`src/lib/reports/excel.ts`) is applied to every
+  cell in every report, not just string columns an author remembered to flag — it's a blanket pass
+  over all values before they're written to the worksheet.
+- **Sensitive data in exports.** The salary register report masks PAN and bank account number using
+  the same helpers as the UI (`src/lib/employees/mask.ts`); no report includes the unmasked value.
+- **PDF/report authorization.** The payslip PDF route and all four report routes run under the
+  user's own session (never the service-role client), so Postgres RLS is the backstop even if an
+  application-layer check were ever missed — confirmed by reading `createClient()`'s usage in each.
+- **Email failure isolation.** `sendEmail()` never throws; a missing or misconfigured SMTP
+  configuration, or a failed send, cannot block a declaration review, payroll submission/approval,
+  or finalization from completing (verified by reading the call sites — none `await` a rejection
+  into the main transaction, and `sendEmail` always resolves).
+- **Not done, and still open** (see also "What's intentionally not built yet" throughout): no
+  automated RLS policy test suite (e.g. pgTAP) exercising cross-tenant access attempts with real
+  Postgres roles — the review above was a manual read of the policies, not an executed test; no
+  dependency vulnerability scan (`npm audit`) was run as part of this pass; no load/performance
+  testing; no column-level encryption for PAN/bank fields; no rate limiting on auth routes; no CSRF
+  hardening review beyond what Next.js Server Actions provide by default.
+
+### Deployment checklist
+
+- Run every file in `supabase/migrations/` in order against a fresh Supabase project (or
+  `supabase db push`), then confirm RLS is enabled on every table (`select relrowsecurity from
+  pg_class where relname = '<table>'` or the Supabase dashboard's "RLS enabled" badge) before
+  pointing any real user at it.
+- Set `NEXT_PUBLIC_SITE_URL` to the real production URL (used in every email's links and in the
+  OAuth/reset-password redirect).
+- Set all `SMTP_*` variables for transactional email, or accept that approvers/employees won't be
+  notified and will need to check the app directly.
+- Never deploy `SUPABASE_SERVICE_ROLE_KEY` to anything client-reachable — it's used only in
+  `src/lib/supabase/server.ts`'s `createServiceRoleClient()` for the admin invite flow, which must
+  stay server-only.
+- Run `npm run build` once in the target environment (Turbopack/Next.js compiles some things
+  differently than local `npm run dev`) and smoke-test sign-up, company creation, an end-to-end
+  payroll run, and a tax declaration before onboarding real employees.
+
+### Tax/statutory review checklist for a qualified professional
+
+Before any tax year is promoted out of `draft` (`/tax-config`, super admin only):
+
+- [ ] Confirm whether the Income-tax Act, 1961, or the Income-tax Act, 2025, governs the financial
+      year in question, and that `governing_act` on the `tax_years` row matches.
+- [ ] Verify every slab boundary and rate in `tax_slabs` against the Finance Act / CBDT
+      notification for that year, for both regimes.
+- [ ] Verify the Section 87A rebate limit and amount in `tax_regime_configs`.
+- [ ] Verify the standard deduction amount for both regimes.
+- [ ] Decide how to handle surcharge marginal relief — this application computes surcharge but
+      flags it `requiresManualReview: true` rather than applying marginal relief; confirm this is
+      acceptable for your payroll process or that TDS is corrected manually when it applies.
+- [ ] Confirm the simplified Chapter VI-A caps in `src/lib/tax/deduction-caps.ts` (flat limits, no
+      age-based or donee-type variation) are acceptable, or extend them before relying on this for
+      TDS.
+- [ ] Confirm the HRA exemption formula (`computeHraExemption`) and its metro/non-metro percentage
+      assumption match current guidance.
+- [ ] Confirm loss set-off/carry-forward exclusion (losses are dropped from the estimate with a
+      warning, never netted against other income) is acceptable for your estimate's purposes.
+- [ ] Review the ITR planning questionnaire's output (`src/lib/tax/itr-eligibility.ts`) as
+      indicative only; it is not a substitute for professional filing guidance.
+
 ## Phase roadmap
 
 1. **Foundation** — auth, RBAC, company/employee management, dashboard shell. ✅
@@ -249,7 +330,7 @@ test (it's CRUD + auth wiring).
    vs. new regime comparison, employee declarations and document review. ✅
 4. **Reporting & Enhancements** — Excel exports, email notifications, audit log UI, ITR planning. ✅
 5. **Hardening** — security review, RLS/access-control testing, calculation verification,
-   performance, deployment docs. *(next)*
+   performance, deployment docs. ✅
 
 ## Before using this with real employee data
 
