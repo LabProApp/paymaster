@@ -7,7 +7,9 @@ import { requireAdminUser } from "@/lib/auth/session";
 import { getActiveCompany } from "@/lib/auth/company-context";
 import { loadTemplateComponents } from "@/lib/compensation/loaders";
 import { resolveSalaryStructure, computeMonthlyPayroll, SalaryStructureError } from "@/lib/payroll/calculation";
-import { daysInMonth, defaultPaidDays, financialYearForPeriod } from "@/lib/payroll/period";
+import { daysInMonth, defaultPaidDays, financialYearForPeriod, formatPeriodLabel } from "@/lib/payroll/period";
+import { sendEmail } from "@/lib/email/send";
+import { payrollApprovalRequestEmail, payslipAvailableEmail } from "@/lib/email/templates";
 
 export interface RunActionState {
   error?: string;
@@ -309,6 +311,33 @@ export async function submitPayrollRun(runId: string) {
     submitted_by: user.id,
     submitted_at: new Date().toISOString(),
   });
+  await notifyApproversOfSubmission(runId, activeCompany.companyId, activeCompany.companyName);
+}
+
+async function notifyApproversOfSubmission(runId: string, companyId: string, companyName: string) {
+  const supabase = await createClient();
+  const { data: run } = await supabase.from("payroll_runs").select("period_month").eq("id", runId).maybeSingle();
+  if (!run) return;
+
+  const { data: approverRows } = await supabase
+    .from("company_memberships")
+    .select("user_profiles(email), roles(code)")
+    .eq("company_id", companyId)
+    .eq("status", "active");
+  const approvers = (approverRows ?? []) as unknown as Array<{
+    user_profiles: { email: string } | null;
+    roles: { code: string } | null;
+  }>;
+
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+  const periodLabel = formatPeriodLabel(run.period_month as unknown as string);
+  const { subject, html } = payrollApprovalRequestEmail({ periodLabel, companyName, siteUrl });
+
+  await Promise.all(
+    approvers
+      .filter((a) => a.roles?.code === "approver" && a.user_profiles?.email)
+      .map((a) => sendEmail({ to: a.user_profiles!.email, subject, html })),
+  );
 }
 
 export async function approvePayrollRun(runId: string) {
@@ -329,6 +358,31 @@ export async function finalizePayrollRun(runId: string) {
   await transitionRun(runId, activeCompany.companyId, ["approved"], "finalized", "finalized", user.id, {
     finalized_at: new Date().toISOString(),
   });
+  await notifyEmployeesOfFinalizedPayslips(runId);
+}
+
+async function notifyEmployeesOfFinalizedPayslips(runId: string) {
+  const supabase = await createClient();
+  const { data: run } = await supabase.from("payroll_runs").select("period_month").eq("id", runId).maybeSingle();
+  if (!run) return;
+
+  const { data: rows } = await supabase
+    .from("payroll_run_employees")
+    .select("employee_id, employees(user_profiles(email))")
+    .eq("payroll_run_id", runId);
+  const lines = (rows ?? []) as unknown as Array<{
+    employees: { user_profiles: { email: string } | null } | null;
+  }>;
+
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+  const periodLabel = formatPeriodLabel(run.period_month as unknown as string);
+  const { subject, html } = payslipAvailableEmail({ periodLabel, siteUrl });
+
+  await Promise.all(
+    lines
+      .filter((l) => l.employees?.user_profiles?.email)
+      .map((l) => sendEmail({ to: l.employees!.user_profiles!.email, subject, html })),
+  );
 }
 
 export async function markPayrollRunPaid(runId: string, formData: FormData) {

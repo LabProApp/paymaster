@@ -14,6 +14,7 @@ import {
   Calculator,
   FileSpreadsheet,
   ScrollText,
+  ClipboardCheck,
 } from "lucide-react";
 
 interface NavItem {
@@ -29,8 +30,10 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/organization", label: "Organization", icon: Building2, roles: ["company_admin", "hr_user"] },
   { href: "/compensation/components", label: "Compensation", icon: Wallet, roles: ["company_admin", "payroll_admin"] },
   { href: "/payroll", label: "Payroll", icon: Calculator, roles: ["company_admin", "payroll_admin", "approver"] },
+  { href: "/declarations", label: "Declarations", icon: ClipboardCheck, roles: ["company_admin", "payroll_admin", "approver"] },
   { href: "/tax-config", label: "Tax Configuration", icon: ScrollText, roles: ["company_admin"] },
   { href: "/reports", label: "Reports", icon: FileSpreadsheet, roles: ["company_admin", "payroll_admin"] },
+  { href: "/audit-log", label: "Audit Log", icon: ScrollText, roles: ["company_admin"] },
   { href: "/users", label: "Users & Roles", icon: ShieldCheck, roles: ["company_admin"] },
   { href: "/company-settings", label: "Company Settings", icon: Settings, roles: ["company_admin"] },
 ];

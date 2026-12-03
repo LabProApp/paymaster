@@ -3,10 +3,15 @@
 Indian employee payroll, compensation management, income tax estimation, employee self-service,
 and payroll reporting. Built with Next.js (App Router) + TypeScript, Tailwind, and Supabase.
 
-**Status: Phases 1–2 implemented (Foundation, Compensation & Payroll).** Auth/RBAC/company/employee
-management and salary structures/payroll processing/payslips are working. The tax engine, ITR
-planning, reporting, and email notifications are **not yet built** — see "Phase roadmap" below.
-Do not use this for real payroll or tax calculations yet.
+**Status: Phases 1–4 implemented (Foundation, Compensation & Payroll, Tax & Declarations,
+Reporting & Enhancements).** Auth/RBAC/company/employee management, salary structures/payroll
+processing/payslips, the tax estimation engine with declarations, Excel reporting, transactional
+email, the audit log viewer, and an indicative ITR planning tool are all working. See "What's
+intentionally not built yet" and "Before using this with real employee data" — the tax engine in
+particular has documented, deliberate limitations (surcharge marginal relief, loss set-off) and
+all seeded tax rules remain in **draft** status until a qualified professional reviews them.
+Phase 5 (hardening/deployment docs) is next — do not use this for real payroll or tax calculations
+until that review is complete.
 
 ## Phase 1 — what's implemented
 
@@ -48,22 +53,70 @@ Do not use this for real payroll or tax calculations yet.
   to see the underlying data — no separate authorization logic in the PDF route.
 - Employee self-service payslip list with PDF downloads.
 
+## Phase 3 — what's implemented
+
+- Versioned, source-referenced tax configuration: `tax_years` (status `draft` → `reviewed` →
+  `active` → `archived`, global or company-specific override) with per-regime (`old`/`new`)
+  standard deduction, Section 87A rebate limit/amount, cess %, slabs, and surcharge brackets.
+  Every seeded tax year carries a `source_reference` (dated official source URL) and starts in
+  `draft`; only a super admin can promote a year to `reviewed`/`active`, and employee-facing
+  estimates only ever use `reviewed`/`active` years (`src/lib/tax/loaders.ts`).
+- Seeded FY2025-26 (Income-tax Act, 1961) and an FY2026-27 placeholder flagged as governed by the
+  Income-tax Act, 2025 — both seeded as **draft**, neither usable until reviewed.
+- Tax calculation engine (`src/lib/tax/calculation.ts`, independently unit-tested against
+  hand-computed figures including the ₹12L new-regime rebate cliff and a least-of-three HRA
+  exemption): progressive slab tax, Section 87A rebate, Section 10(13A) HRA exemption, simplified
+  Chapter VI-A caps (80C/80CCD1B/80D/80E/80G/80TTA).
+- **Explicitly unsupported and flagged, not silently approximated:** surcharge marginal relief
+  (any non-zero surcharge sets `requiresManualReview: true` and is shown as a warning, not folded
+  into a false "final" number); inter-head loss set-off/carry-forward (a declared loss is excluded
+  from the estimate and flagged); age-based or donee-type variation in Chapter VI-A caps.
+- Employee declarations: Chapter VI-A section declarations, HRA claims, other income, prior
+  employer income/TDS, and a payroll TDS regime preference — each with admin review
+  (approve/reject/needs-correction) and reviewer comments.
+- "My Tax Summary" page: old vs. new regime side-by-side estimate for the current financial year,
+  using the employee's live salary structure, approved declarations, and prior employer income.
+
+## Phase 4 — what's implemented
+
+- Excel exports (`exceljs`) with **formula-injection protection**: any cell value starting with
+  `=`, `+`, `-`, `@`, or a tab/carriage return is prefixed with `'` so it is always read back as
+  text, never evaluated as a formula (`src/lib/reports/excel.ts`). Every export is written to
+  `audit_logs` (`report.exported`, with report type and row count).
+  - Payroll register and EPF/ESI/PT statutory contributions, per payroll run.
+  - Salary register (current CTC/Basic/HRA/Gross per active employee, PAN/bank masked).
+  - Declaration status, per financial year.
+- Transactional email via Google SMTP (`src/lib/email/send.ts`, `nodemailer`): payroll-approval
+  requests to approvers, payslip-available notices to employees on finalization, and
+  declaration-reviewed notices. Silently no-ops (logs, doesn't throw) when SMTP env vars are
+  absent, so local dev and CI never depend on a mail server. Supabase's own auth emails (invite,
+  password reset) are unaffected and still work independently of this.
+- Audit log viewer (`/audit-log`, company admin only) showing the most recent 200 actions for the
+  active company.
+- Indicative ITR-1/2/3/4 planning questionnaire (`/me/itr-planning`) — a simple rules-based
+  suggestion only. It does not file returns, does not check eligibility exhaustively (e.g. it does
+  not model asset/liability schedules, foreign income schedules, or ITR-4 turnover limits in
+  detail), and always recommends professional confirmation for anything beyond the simplest case.
+
 ## What's intentionally not built yet
 
-- Indian income tax/TDS engine, old vs. new regime comparison, forecasting.
-- Investment declarations, document upload/review workflow.
-- ITR-1/2/3/4 planning module.
-- Excel exports, admin reporting dashboards beyond employee counts.
-- Transactional email (Google SMTP) — Supabase's own auth emails (invite, password reset) work,
-  but no custom branded emails are sent yet.
+- TDS is not yet deducted during payroll calculation (`tds_amount` is stored as 0 in
+  `payroll_run_employees`) — the annual tax estimate and the monthly payroll run are not yet
+  linked; an admin currently has to deduct/true-up TDS as a manual adjustment.
+- Document upload for declaration proofs (rent receipts, 80C proofs) — `proof_submitted` is a
+  manually-set boolean, not a Supabase Storage upload + review workflow.
+- Bank payment prep file, variance report, joiners/exits report, reimbursement report, F&F
+  settlement report, and an all-employee annual tax forecast summary (reporting items from the
+  original spec not yet built — only payroll register, salary register, statutory, and declaration
+  status exports exist).
 - MFA, column-level encryption for PAN/bank fields (currently rely on Supabase's at-rest disk
   encryption plus RLS + UI masking), rate limiting on auth routes.
 - Attendance/leave import — paid days default to the full month (clipped for joining/exit) and are
   manually editable per employee per run; there is no LOP/attendance system integration.
-- TDS is not yet deducted during payroll calculation (`tds_amount` is stored as 0) — it is wired in
-  once the tax engine (Phase 3) exists.
 - Payslips are generated on demand from the database snapshot, not pre-rendered and stored in
-  Supabase Storage; there is no bulk "generate all payslips" export yet (Phase 4 reporting item).
+  Supabase Storage.
+- Email templates are plain HTML with no branded layout/logo; OAuth2 (XOAUTH2) SMTP auth isn't
+  wired up, only username/app-password auth.
 
 ## Tech stack
 
@@ -124,7 +177,9 @@ cp .env.example .env.local
 ```
 
 Fill in `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and
-`SUPABASE_SERVICE_ROLE_KEY` from step 2. Leave the SMTP variables for Phase 4.
+`SUPABASE_SERVICE_ROLE_KEY` from step 2. Fill in the `SMTP_*` variables to enable transactional
+email (see "Google SMTP setup" below) — leave them blank to run without email; `sendEmail()` just
+no-ops.
 
 ### 6. Run the app
 
@@ -143,16 +198,19 @@ Sign back in (or refresh) and you'll see a **Create a company** option on the da
 there you're a `company_admin` of that company and can add departments, locations, and employees,
 and invite other users.
 
-## Google SMTP setup (Phase 4, not yet wired into the app)
+## Google SMTP setup
 
-When the email module is built, transactional mail will use Google SMTP:
+Transactional mail (`src/lib/email/send.ts`) uses plain SMTP, Google by default:
 
 - **Google Workspace**: enable 2-Step Verification on the sending account, then create an
   [App Password](https://support.google.com/accounts/answer/185833) and use `smtp.gmail.com:465`
-  with that app password. OAuth2 (XOAUTH2) is the more robust alternative for production and will
-  be documented when the email module ships.
+  with that app password as `SMTP_PASSWORD`. OAuth2 (XOAUTH2) is the more robust alternative for
+  production but isn't wired up yet — see "What's intentionally not built yet".
 - Never commit SMTP credentials; they go in `.env.local` / your hosting provider's secret manager,
   matching the placeholders already in `.env.example`.
+- If `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASSWORD` are unset, `sendEmail()` returns
+  `{ sent: false, reason: ... }` without throwing — invitations, payroll approvals, payslip
+  finalization, and declaration review all continue to work without email configured.
 
 ## Database design notes
 
@@ -172,12 +230,15 @@ See `supabase/migrations/` for the full schema. Key decisions:
 
 ## Testing
 
-Run `npm test` (Vitest). Phase 2 added unit tests for the calculation engine
-(`src/lib/payroll/calculation.test.ts`), period/proration math (`src/lib/payroll/period.test.ts`),
-and payslip amount-in-words formatting (`src/lib/pdf/number-to-words.test.ts`) — each checked
-against independently computed expected values (e.g. BASIC/HRA/employer-PF/balancing-component
-math worked out by hand), not just against the implementation's own logic. Phase 1 has no
-calculation logic to test (it's CRUD + auth wiring).
+Run `npm test` (Vitest; 40 tests across 5 files as of Phase 4). Phase 2 added unit tests for the
+calculation engine (`src/lib/payroll/calculation.test.ts`), period/proration math
+(`src/lib/payroll/period.test.ts`), and payslip amount-in-words formatting
+(`src/lib/pdf/number-to-words.test.ts`). Phase 3 added `src/lib/tax/calculation.test.ts` (slab tax,
+87A rebate including the ₹12L cliff, surcharge-requires-review flag, Chapter VI-A caps, HRA
+exemption). Phase 4 added `src/lib/tax/itr-eligibility.test.ts`. All are checked against
+independently computed expected values (e.g. BASIC/HRA/employer-PF math and tax figures worked out
+by hand), not just against the implementation's own logic. Phase 1 has no calculation logic to
+test (it's CRUD + auth wiring).
 
 ## Phase roadmap
 
@@ -185,14 +246,21 @@ calculation logic to test (it's CRUD + auth wiring).
 2. **Compensation & Payroll** — salary components/structures, salary assignments, monthly payroll
    processing, approvals, payslip PDFs. ✅
 3. **Tax & Declarations** — year-specific tax configuration, annual tax estimation/forecasts, old
-   vs. new regime comparison, employee declarations and document review.
-4. **Reporting & Enhancements** — Excel exports, email notifications, audit log UI, ITR planning.
+   vs. new regime comparison, employee declarations and document review. ✅
+4. **Reporting & Enhancements** — Excel exports, email notifications, audit log UI, ITR planning. ✅
 5. **Hardening** — security review, RLS/access-control testing, calculation verification,
-   performance, deployment docs.
+   performance, deployment docs. *(next)*
 
 ## Before using this with real employee data
 
-This is a foundation only. Before any tax year's rules are enabled for actual payroll, the
-applicable Indian income tax law and official guidance for that year must be verified by a
-qualified payroll or tax professional, and tax/statutory rule configuration must stay in draft
-status until reviewed. No tax engine exists yet in this phase to review.
+Before any tax year's rules are enabled for actual payroll, the applicable Indian income tax law
+(Income-tax Act, 1961, or Income-tax Act, 2025, whichever governs that financial year) and official
+guidance for that year must be verified by a qualified payroll or tax professional, including a
+line-by-line check of every slab, rebate, surcharge, and deduction cap seeded in
+`supabase/migrations/0016_seed_tax_years.sql` against the Finance Act / Gazette notification. Only
+after that review should a super admin promote the tax year from `draft` to `reviewed`/`active`
+(`/tax-config`) — `loadUsableTaxYear()` refuses to serve a `draft` year to any employee-facing
+estimate. The known, deliberate gaps (surcharge marginal relief, loss set-off/carry-forward,
+simplified Chapter VI-A caps) must also be understood and accepted, or implemented, before relying
+on this for real TDS or payslip figures. The ITR planning tool is indicative only and never a
+substitute for a return filed with professional guidance.

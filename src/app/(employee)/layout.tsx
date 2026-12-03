@@ -7,6 +7,7 @@ const NAV = [
   { href: "/me/payslips", label: "My Payslips" },
   { href: "/me/tax", label: "My Tax Summary" },
   { href: "/me/declarations", label: "Investment Declarations" },
+  { href: "/me/itr-planning", label: "ITR Planning" },
 ];
 
 export default async function EmployeeLayout({ children }: { children: React.ReactNode }) {
