@@ -6,7 +6,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { formatDate } from "@/lib/utils";
 import { maskPan, maskAccountNumber, maskMobile } from "@/lib/employees/mask";
+import { formatINR } from "@/lib/utils";
 import { StatusActions } from "./status-actions";
+import { SalaryAssignmentForm } from "./salary-assignment-form";
 
 export default async function EmployeeDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -25,6 +27,21 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
     .single();
 
   if (!employee) notFound();
+
+  const [{ data: templates }, { data: currentAssignment }] = await Promise.all([
+    supabase
+      .from("salary_structure_templates")
+      .select("id, name")
+      .eq("company_id", activeCompany.companyId)
+      .eq("is_active", true)
+      .order("name"),
+    supabase
+      .from("employee_salary_assignments")
+      .select("annual_ctc, effective_from, salary_structure_templates(name)")
+      .eq("employee_id", id)
+      .is("effective_to", null)
+      .maybeSingle(),
+  ]);
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -87,8 +104,17 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
         <CardHeader>
           <CardTitle>Salary structure</CardTitle>
         </CardHeader>
-        <CardContent className="text-sm text-text-muted">
-          Compensation and salary structure assignment are built in Phase 2.
+        <CardContent className="space-y-4">
+          {currentAssignment && (
+            <div className="rounded-md bg-primary-light px-4 py-3 text-sm">
+              <p className="font-medium text-primary-dark">
+                {(currentAssignment.salary_structure_templates as unknown as { name: string } | null)?.name} —{" "}
+                {formatINR(currentAssignment.annual_ctc)} CTC/year
+              </p>
+              <p className="text-text-muted">Effective from {formatDate(currentAssignment.effective_from)}</p>
+            </div>
+          )}
+          <SalaryAssignmentForm employeeId={employee.id} templates={templates ?? []} />
         </CardContent>
       </Card>
     </div>

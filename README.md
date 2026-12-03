@@ -3,8 +3,8 @@
 Indian employee payroll, compensation management, income tax estimation, employee self-service,
 and payroll reporting. Built with Next.js (App Router) + TypeScript, Tailwind, and Supabase.
 
-**Status: Phase 1 (Foundation) only.** Authentication, role-based access, company setup, and
-employee management are implemented and working. Compensation/payroll, the tax engine, ITR
+**Status: Phases 1–2 implemented (Foundation, Compensation & Payroll).** Auth/RBAC/company/employee
+management and salary structures/payroll processing/payslips are working. The tax engine, ITR
 planning, reporting, and email notifications are **not yet built** — see "Phase roadmap" below.
 Do not use this for real payroll or tax calculations yet.
 
@@ -26,10 +26,30 @@ Do not use this for real payroll or tax calculations yet.
 - Employee self-service shell (`/me`) linked to the employee's own record by `user_id`.
 - Audit log table and inserts for employee creation, status changes, company creation, and invites.
 
+## Phase 2 — what's implemented
+
+- Configurable salary component catalog (earning/deduction/reimbursement/benefit/employer
+  contribution/provision), with fixed, percentage-of-CTC, percentage-of-basic, and
+  CTC-balancing calculation types, min/max clamps, and gross/CTC/take-home/taxable/proratable flags.
+  A "load default set" action seeds a common Basic/HRA/Special Allowance/PF starter catalog.
+- Salary structure templates: pick components, override amounts per template, designate one
+  balancing component, and preview the full CTC → monthly/annual breakup before assigning it to
+  anyone (`src/lib/payroll/calculation.ts`, unit-tested independently of the UI).
+- Effective-dated employee salary assignments (structure + annual CTC), closing out the prior
+  assignment automatically when a revision is recorded.
+- Monthly payroll runs with a fixed lifecycle: draft → calculated → submitted → approved →
+  finalized → paid (or cancelled), each transition logged to `payroll_approvals`. Finalized/paid
+  runs are immutable — recalculation and edits are refused once a run passes that point.
+- Per-employee proration for mid-month joining/exit (days clipped to the period), editable paid
+  days per employee, and one-time adjustments (bonus, reimbursement, loan recovery) added before
+  calculating.
+- Payslip PDF generation (`@react-pdf/renderer`) served on demand from a finalized/paid run's
+  snapshot, gated by the same RLS policy an admin or the employee themselves would need to satisfy
+  to see the underlying data — no separate authorization logic in the PDF route.
+- Employee self-service payslip list with PDF downloads.
+
 ## What's intentionally not built yet
 
-- Salary components, salary structures, CTC/gross/net calculation engine.
-- Monthly payroll processing, approvals, payslip PDFs.
 - Indian income tax/TDS engine, old vs. new regime comparison, forecasting.
 - Investment declarations, document upload/review workflow.
 - ITR-1/2/3/4 planning module.
@@ -38,6 +58,12 @@ Do not use this for real payroll or tax calculations yet.
   but no custom branded emails are sent yet.
 - MFA, column-level encryption for PAN/bank fields (currently rely on Supabase's at-rest disk
   encryption plus RLS + UI masking), rate limiting on auth routes.
+- Attendance/leave import — paid days default to the full month (clipped for joining/exit) and are
+  manually editable per employee per run; there is no LOP/attendance system integration.
+- TDS is not yet deducted during payroll calculation (`tds_amount` is stored as 0) — it is wired in
+  once the tax engine (Phase 3) exists.
+- Payslips are generated on demand from the database snapshot, not pre-rendered and stored in
+  Supabase Storage; there is no bulk "generate all payslips" export yet (Phase 4 reporting item).
 
 ## Tech stack
 
@@ -146,15 +172,18 @@ See `supabase/migrations/` for the full schema. Key decisions:
 
 ## Testing
 
-No automated tests exist yet for Phase 1 (it's CRUD + auth wiring with no calculation logic to
-verify). Phase 2 (salary structures, proration, CTC math) is where meaningful unit tests on
-calculation logic will be added, per the project's testing requirements.
+Run `npm test` (Vitest). Phase 2 added unit tests for the calculation engine
+(`src/lib/payroll/calculation.test.ts`), period/proration math (`src/lib/payroll/period.test.ts`),
+and payslip amount-in-words formatting (`src/lib/pdf/number-to-words.test.ts`) — each checked
+against independently computed expected values (e.g. BASIC/HRA/employer-PF/balancing-component
+math worked out by hand), not just against the implementation's own logic. Phase 1 has no
+calculation logic to test (it's CRUD + auth wiring).
 
 ## Phase roadmap
 
-1. **Foundation** (this phase) — auth, RBAC, company/employee management, dashboard shell.
+1. **Foundation** — auth, RBAC, company/employee management, dashboard shell. ✅
 2. **Compensation & Payroll** — salary components/structures, salary assignments, monthly payroll
-   processing, approvals, payslip PDFs.
+   processing, approvals, payslip PDFs. ✅
 3. **Tax & Declarations** — year-specific tax configuration, annual tax estimation/forecasts, old
    vs. new regime comparison, employee declarations and document review.
 4. **Reporting & Enhancements** — Excel exports, email notifications, audit log UI, ITR planning.

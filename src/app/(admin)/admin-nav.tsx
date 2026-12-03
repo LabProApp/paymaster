@@ -10,6 +10,10 @@ import {
   Building2,
   Settings,
   ShieldCheck,
+  Wallet,
+  Calculator,
+  FileSpreadsheet,
+  ScrollText,
 } from "lucide-react";
 
 interface NavItem {
@@ -23,6 +27,10 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/employees", label: "Employees", icon: Users, roles: ["company_admin", "hr_user", "payroll_admin"] },
   { href: "/organization", label: "Organization", icon: Building2, roles: ["company_admin", "hr_user"] },
+  { href: "/compensation/components", label: "Compensation", icon: Wallet, roles: ["company_admin", "payroll_admin"] },
+  { href: "/payroll", label: "Payroll", icon: Calculator, roles: ["company_admin", "payroll_admin", "approver"] },
+  { href: "/tax-config", label: "Tax Configuration", icon: ScrollText, roles: ["company_admin"] },
+  { href: "/reports", label: "Reports", icon: FileSpreadsheet, roles: ["company_admin", "payroll_admin"] },
   { href: "/users", label: "Users & Roles", icon: ShieldCheck, roles: ["company_admin"] },
   { href: "/company-settings", label: "Company Settings", icon: Settings, roles: ["company_admin"] },
 ];
