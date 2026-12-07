@@ -1,7 +1,17 @@
+import Link from "next/link";
 import { requireUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDate } from "@/lib/utils";
+import { Receipt, Landmark, ClipboardList, Compass, ListChecks } from "lucide-react";
+
+const QUICK_LINKS = [
+  { href: "/me/onboarding", label: "My Onboarding", description: "Track your onboarding checklist.", icon: ListChecks },
+  { href: "/me/payslips", label: "My Payslips", description: "View and download your payslips.", icon: Receipt },
+  { href: "/me/tax", label: "My Tax Summary", description: "Old vs. new regime estimate and TDS so far.", icon: Landmark },
+  { href: "/me/declarations", label: "Investment Declarations", description: "Declare HRA, 80C, 80D, and other sections.", icon: ClipboardList },
+  { href: "/me/itr-planning", label: "ITR Planning", description: "Indicative ITR form guidance.", icon: Compass },
+];
 
 export default async function MyProfilePage() {
   const user = await requireUser();
@@ -59,15 +69,22 @@ export default async function MyProfilePage() {
         </Card>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Coming in later phases</CardTitle>
-        </CardHeader>
-        <CardContent className="text-sm text-text-muted">
-          Payslips, tax summary, regime comparison, and declarations will appear here once the
-          compensation (Phase 2) and tax (Phase 3) modules are built.
-        </CardContent>
-      </Card>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {QUICK_LINKS.map((link) => {
+          const Icon = link.icon;
+          return (
+            <Link key={link.href} href={link.href}>
+              <Card className="h-full transition-colors hover:bg-sidebar-hover">
+                <CardHeader className="flex-row items-center gap-3 space-y-0 pb-1">
+                  <Icon className="h-5 w-5 shrink-0 text-text-muted" />
+                  <CardTitle className="text-sm">{link.label}</CardTitle>
+                </CardHeader>
+                <CardContent className="text-sm text-text-muted">{link.description}</CardContent>
+              </Card>
+            </Link>
+          );
+        })}
+      </div>
     </div>
   );
 }

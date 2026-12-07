@@ -192,10 +192,15 @@ departments/2 locations, a shared salary structure, 4 payroll runs in different 
 declarations/HRA/prior-employer data for one employee. It also promotes the seeded FY2025-26 and
 FY2026-27 tax years to `active` — **for demo purposes only**; see "Before using this with real
 employee data" before doing this against anything real. Uses the service role key directly (via
-`tsx`, bypassing RLS and Next.js), so only ever run it against a dev/demo Supabase project:
+`tsx`, bypassing RLS and Next.js), so only ever run it against a dev/demo Supabase project.
+
+The script refuses to run unless `ALLOW_DEMO_SEED=true` is set, as a guard against pointing a
+production `.env.local` at it by mistake. You can also list production project refs (the
+`xxxx.supabase.co` subdomain) in `SEED_BLOCKED_PROJECT_REFS` (comma-separated) to have the script
+hard-refuse even with the flag set:
 
 ```bash
-npm run seed:demo
+ALLOW_DEMO_SEED=true npm run seed:demo
 ```
 
 It's idempotent-ish — re-running skips employees/components/templates that already exist, but

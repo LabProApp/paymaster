@@ -5,7 +5,7 @@ import { formatINR, financialYearLabel } from "@/lib/utils";
 import { loadTemplateComponents } from "@/lib/compensation/loaders";
 import { resolveSalaryStructure } from "@/lib/payroll/calculation";
 import { loadUsableTaxYear } from "@/lib/tax/loaders";
-import { estimateAnnualTax, computeHraExemption, type AnnualTaxEstimateResult } from "@/lib/tax/calculation";
+import { estimateAnnualTax, computeHraExemption, computeLtaExemption, type AnnualTaxEstimateResult } from "@/lib/tax/calculation";
 import { applySectionCap } from "@/lib/tax/deduction-caps";
 import { RegimePreferenceForm } from "./regime-preference-form";
 
@@ -65,7 +65,7 @@ export default async function MyTaxSummaryPage() {
   const basicComponent = resolution.components.find((c) => c.code === "BASIC");
   const basicAnnual = basicComponent?.annualAmount.toNumber() ?? 0;
 
-  const [{ data: declarations }, { data: hraClaim }, { data: otherIncome }, { data: priorEmployer }, { data: preference }] =
+  const [{ data: declarations }, { data: hraClaim }, { data: ltaClaim }, { data: otherIncome }, { data: priorEmployer }, { data: preference }] =
     await Promise.all([
       supabase
         .from("employee_tax_declarations")
@@ -76,6 +76,12 @@ export default async function MyTaxSummaryPage() {
       supabase
         .from("employee_hra_claims")
         .select("*")
+        .eq("employee_id", employee.id)
+        .eq("financial_year", financialYear)
+        .maybeSingle(),
+      supabase
+        .from("employee_lta_claims")
+        .select("amount_spent_annual")
         .eq("employee_id", employee.id)
         .eq("financial_year", financialYear)
         .maybeSingle(),
@@ -102,14 +108,24 @@ export default async function MyTaxSummaryPage() {
     0,
   );
 
+  const hraReceivedAnnual = resolution.components.find((c) => c.code === "HRA")?.annualAmount.toNumber() ?? 0;
   const hraExemption = hraClaim
     ? computeHraExemption({
-        basicPlusDaAnnual: basicAnnual,
-        hraReceivedAnnual: resolution.components.find((c) => c.code === "HRA")?.annualAmount.toNumber() ?? 0,
+        basicPlusDaAnnual: hraClaim.basic_da_annual_override ?? basicAnnual,
+        hraReceivedAnnual: hraClaim.hra_received_annual_override ?? hraReceivedAnnual,
         rentPaidAnnual: Number(hraClaim.rent_paid_annual),
         isMetro: hraClaim.city_type === "metro",
       }).toNumber()
     : 0;
+
+  const ltaComponentAnnual = resolution.components.find((c) => c.code === "LTA")?.annualAmount.toNumber() ?? null;
+  const ltaExemptionResult = ltaClaim
+    ? computeLtaExemption({
+        amountSpentAnnual: Number(ltaClaim.amount_spent_annual),
+        ltaComponentReceivedAnnual: ltaComponentAnnual,
+      })
+    : null;
+  const ltaExemption = ltaExemptionResult?.exemption.toNumber() ?? 0;
 
   const otherIncomeNet = (otherIncome ?? []).reduce((sum, i) => sum + (i.is_loss ? -Number(i.amount) : Number(i.amount)), 0);
   const priorEmployerGross = (priorEmployer ?? []).reduce((sum, p) => sum + Number(p.gross_salary), 0);
@@ -120,6 +136,7 @@ export default async function MyTaxSummaryPage() {
   const oldRegimeResult = estimateAnnualTax({
     grossSalary: totalGrossSalary,
     hraExemption,
+    otherSalaryExemptions: ltaExemption,
     otherChapterVIADeductions: chapterVIADeductions,
     otherIncomeNet,
     config: taxYear.regimes.old,
@@ -147,6 +164,16 @@ export default async function MyTaxSummaryPage() {
           <CardContent className="pt-6 text-sm text-warning">
             A declared loss is present in your other income. This application does not compute inter-head set-off
             or carry-forward of losses — the loss has been excluded from this estimate. Consult a tax professional.
+          </CardContent>
+        </Card>
+      )}
+
+      {ltaExemptionResult?.requiresManualReview && (
+        <Card>
+          <CardContent className="pt-6 text-sm text-warning">
+            {ltaComponentAnnual === null
+              ? "Your salary structure has no LTA component, so your LTA claim could not be validated against anything your employer pays — it was still applied as an exemption here, but needs manual review before relying on it."
+              : "Your LTA claim exceeds the LTA component your employer pays — the exemption has been capped to that amount. Verify the claim."}
           </CardContent>
         </Card>
       )}
@@ -182,6 +209,25 @@ export default async function MyTaxSummaryPage() {
             the regime you choose when filing your own income tax return.
           </p>
           <RegimePreferenceForm financialYear={financialYear} current={preference?.regime} recommended={recommended} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>ITR-1 pre-fill JSON (draft)</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2 text-sm">
+          <p className="text-text-muted">
+            Downloads a best-effort ITR-1 pre-fill JSON built from your salary, declarations, and TDS data on file.
+            This is <strong>not</strong> a government-validated schema for the current assessment year — verify every
+            field against the official e-filing utility and a tax professional before uploading anything.
+          </p>
+          <a
+            href={`/api/reports/itr-json?financialYear=${financialYear}`}
+            className="inline-block text-sm font-medium text-primary underline underline-offset-2"
+          >
+            Download ITR-1 pre-fill JSON
+          </a>
         </CardContent>
       </Card>
     </div>

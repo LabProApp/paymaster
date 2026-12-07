@@ -33,10 +33,37 @@ function loadEnvLocal(): Record<string, string> {
 }
 
 const env = loadEnvLocal();
+
+const PRODUCTION_PROJECT_REFS = (env.SEED_BLOCKED_PROJECT_REFS ?? "")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+function assertSafeToSeed(supabaseUrl: string): void {
+  const projectRef = supabaseUrl.match(/^https?:\/\/([a-z0-9-]+)\.supabase\.co/i)?.[1] ?? supabaseUrl;
+  if (PRODUCTION_PROJECT_REFS.includes(projectRef)) {
+    throw new Error(
+      `Refusing to seed: Supabase project "${projectRef}" is listed in SEED_BLOCKED_PROJECT_REFS as production.`,
+    );
+  }
+  if (process.env.ALLOW_DEMO_SEED !== "true") {
+    throw new Error(
+      `Refusing to seed demo data into ${supabaseUrl}.\n` +
+        "This script uses the service role key (bypasses RLS), inserts fake employee logins with a shared " +
+        'known password, and mutates tax year status — never run it against production.\n' +
+        "If this is really a dev/demo project, re-run with ALLOW_DEMO_SEED=true.",
+    );
+  }
+  console.log(`Seeding demo data into ${supabaseUrl} (ALLOW_DEMO_SEED=true).`);
+}
+
+assertSafeToSeed(env.NEXT_PUBLIC_SUPABASE_URL);
+
 const supabase: SupabaseClient = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY);
 
 const COMPANY_ID = "00000000-0000-0000-0000-000000000001";
-const EMPLOYEE_PASSWORD = "Employee@123!";
+const EMPLOYEE_PASSWORD = "Abcd1234";
+const ADMIN_EMAIL = "admin@demo-softworks.test";
 
 async function requireSingle<T>(promise: PromiseLike<{ data: T | null; error: unknown }>, label: string): Promise<T> {
   const { data, error } = await promise;
@@ -171,7 +198,10 @@ function fakePan(seed: number) {
 async function ensureAuthUser(email: string, fullName: string): Promise<string> {
   const { data: list } = await supabase.auth.admin.listUsers({ perPage: 200 });
   const existing = list?.users.find((u) => u.email === email);
-  if (existing) return existing.id;
+  if (existing) {
+    await supabase.auth.admin.updateUserById(existing.id, { password: EMPLOYEE_PASSWORD });
+    return existing.id;
+  }
 
   const { data, error } = await supabase.auth.admin.createUser({
     email,
@@ -537,7 +567,26 @@ async function main() {
   if (promoteError) throw new Error(`Could not promote tax years: ${JSON.stringify(promoteError)}`);
   console.log("Promoted FY2025-26 and FY2026-27 tax years to 'active'.");
 
-  console.log("\nDone. Employee logins (password for all: " + EMPLOYEE_PASSWORD + "):");
+  // --- Admin login: super admin + company_admin, so you can see the admin side too ---
+  const adminUserId = await ensureAuthUser(ADMIN_EMAIL, "Demo Admin");
+  await supabase.from("user_profiles").update({ is_super_admin: true }).eq("id", adminUserId);
+  const { data: companyAdminRole } = await supabase.from("roles").select("id").eq("code", "company_admin").single();
+  await supabase
+    .from("company_memberships")
+    .upsert(
+      {
+        company_id: COMPANY_ID,
+        user_id: adminUserId,
+        role_id: (companyAdminRole as { id: string }).id,
+        status: "active",
+        accepted_at: new Date().toISOString(),
+      },
+      { onConflict: "company_id,user_id,role_id" },
+    );
+  console.log(`Admin login ready: ${ADMIN_EMAIL} (super admin + company admin).`);
+
+  console.log("\nDone. Logins (password for all: " + EMPLOYEE_PASSWORD + "):");
+  console.log(`  ${ADMIN_EMAIL}  (Demo Admin, super admin + company admin)`);
   for (const e of EMPLOYEES) {
     console.log(`  ${emailFor(e)}  (${e.firstName} ${e.lastName}, ${e.designationName})`);
   }

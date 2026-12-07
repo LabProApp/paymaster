@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import Link from "next/link";
 import { requireAdminUser } from "@/lib/auth/session";
 import { getActiveCompany } from "@/lib/auth/company-context";
 import { createClient } from "@/lib/supabase/server";
@@ -28,7 +29,7 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
 
   if (!employee) notFound();
 
-  const [{ data: templates }, { data: currentAssignment }] = await Promise.all([
+  const [{ data: templates }, { data: currentAssignment }, { data: placements }] = await Promise.all([
     supabase
       .from("salary_structure_templates")
       .select("id, name")
@@ -41,6 +42,11 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
       .eq("employee_id", id)
       .is("effective_to", null)
       .maybeSingle(),
+    supabase
+      .from("client_placements")
+      .select("client_name, role_at_client, placement_start_date, placement_end_date, status")
+      .eq("employee_id", id)
+      .order("placement_start_date", { ascending: false }),
   ]);
 
   return (
@@ -115,6 +121,28 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
             </div>
           )}
           <SalaryAssignmentForm employeeId={employee.id} templates={templates ?? []} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex-row items-center justify-between space-y-0">
+          <CardTitle>Client placements</CardTitle>
+          <Link href="/placements" className="text-sm text-primary hover:underline">
+            Manage
+          </Link>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          {(placements ?? []).map((p, i) => (
+            <div key={i} className="flex items-center justify-between text-sm">
+              <span>
+                {p.client_name} — {p.role_at_client ?? "—"}
+              </span>
+              <Badge variant={p.status === "active" ? "success" : "neutral"}>{p.status}</Badge>
+            </div>
+          ))}
+          {(placements ?? []).length === 0 && (
+            <p className="text-sm text-text-muted">Not currently placed at a client.</p>
+          )}
         </CardContent>
       </Card>
     </div>

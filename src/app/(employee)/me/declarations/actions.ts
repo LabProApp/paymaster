@@ -53,6 +53,8 @@ export async function submitHraClaim(financialYear: string, formData: FormData) 
   const rentPaidAnnual = Number(formData.get("rentPaidAnnual") ?? 0);
   const cityType = String(formData.get("cityType") ?? "non_metro");
   const landlordPan = String(formData.get("landlordPan") ?? "") || null;
+  const basicDaOverrideRaw = formData.get("basicDaAnnualOverride");
+  const hraReceivedOverrideRaw = formData.get("hraReceivedAnnualOverride");
 
   const supabase = await createClient();
   await supabase.from("employee_hra_claims").upsert(
@@ -62,6 +64,31 @@ export async function submitHraClaim(financialYear: string, formData: FormData) 
       rent_paid_annual: rentPaidAnnual,
       city_type: cityType,
       landlord_pan: landlordPan,
+      basic_da_annual_override: basicDaOverrideRaw ? Number(basicDaOverrideRaw) : null,
+      hra_received_annual_override: hraReceivedOverrideRaw ? Number(hraReceivedOverrideRaw) : null,
+      status: "submitted",
+    },
+    { onConflict: "employee_id,financial_year" },
+  );
+
+  revalidatePath("/me/declarations");
+  revalidatePath("/me/tax");
+}
+
+export async function submitLtaClaim(financialYear: string, formData: FormData) {
+  const user = await requireUser();
+  const employeeId = await currentEmployeeId(user.id);
+
+  const amountSpentAnnual = Number(formData.get("amountSpentAnnual") ?? 0);
+  const travelDetails = String(formData.get("travelDetails") ?? "") || null;
+
+  const supabase = await createClient();
+  await supabase.from("employee_lta_claims").upsert(
+    {
+      employee_id: employeeId,
+      financial_year: financialYear,
+      amount_spent_annual: amountSpentAnnual,
+      travel_details: travelDetails,
       status: "submitted",
     },
     { onConflict: "employee_id,financial_year" },

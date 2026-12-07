@@ -16,6 +16,9 @@ import {
   ScrollText,
   ClipboardCheck,
   FileClock,
+  UserPlus,
+  UserMinus,
+  Briefcase,
 } from "lucide-react";
 
 interface NavItem {
@@ -40,6 +43,9 @@ const NAV_SECTIONS: NavSection[] = [
     items: [
       { href: "/employees", label: "Employees", icon: Users, roles: ["company_admin", "hr_user", "payroll_admin"] },
       { href: "/organization", label: "Organization", icon: Building2, roles: ["company_admin", "hr_user"] },
+      { href: "/onboarding", label: "Onboarding", icon: UserPlus, roles: ["company_admin", "hr_user"] },
+      { href: "/offboarding", label: "Offboarding", icon: UserMinus, roles: ["company_admin", "hr_user", "payroll_admin"] },
+      { href: "/placements", label: "Client Placements", icon: Briefcase, roles: ["company_admin", "hr_user"] },
     ],
   },
   {

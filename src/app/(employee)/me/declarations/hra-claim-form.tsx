@@ -10,9 +10,21 @@ interface ExistingClaim {
   rent_paid_annual: number;
   city_type: string;
   landlord_pan: string | null;
+  basic_da_annual_override: number | null;
+  hra_received_annual_override: number | null;
 }
 
-export function HraClaimForm({ financialYear, existing }: { financialYear: string; existing?: ExistingClaim | null }) {
+export function HraClaimForm({
+  financialYear,
+  existing,
+  computedBasicDaAnnual,
+  computedHraReceivedAnnual,
+}: {
+  financialYear: string;
+  existing?: ExistingClaim | null;
+  computedBasicDaAnnual: number;
+  computedHraReceivedAnnual: number;
+}) {
   const [pending, startTransition] = useTransition();
   const action = submitHraClaim.bind(null, financialYear);
 
@@ -21,6 +33,30 @@ export function HraClaimForm({ financialYear, existing }: { financialYear: strin
       action={(formData) => startTransition(() => action(formData))}
       className="grid grid-cols-1 gap-4 sm:grid-cols-3"
     >
+      <div className="space-y-1.5">
+        <Label htmlFor="basicDaAnnualOverride">Basic + DA, annual (₹)</Label>
+        <Input
+          id="basicDaAnnualOverride"
+          name="basicDaAnnualOverride"
+          type="number"
+          step="0.01"
+          min="0"
+          defaultValue={existing?.basic_da_annual_override ?? computedBasicDaAnnual}
+        />
+        <p className="text-xs text-text-muted">Auto-filled from your current salary structure — editable if it changed mid-year.</p>
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="hraReceivedAnnualOverride">HRA received, annual (₹)</Label>
+        <Input
+          id="hraReceivedAnnualOverride"
+          name="hraReceivedAnnualOverride"
+          type="number"
+          step="0.01"
+          min="0"
+          defaultValue={existing?.hra_received_annual_override ?? computedHraReceivedAnnual}
+        />
+        <p className="text-xs text-text-muted">Auto-filled from your current salary structure — editable if it changed mid-year.</p>
+      </div>
       <div className="space-y-1.5">
         <Label htmlFor="rentPaidAnnual">Annual rent paid (₹)</Label>
         <Input

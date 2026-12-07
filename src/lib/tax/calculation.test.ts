@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import Decimal from "decimal.js";
-import { computeSlabTax, estimateAnnualTax, computeHraExemption, type RegimeConfig } from "./calculation";
+import { computeSlabTax, estimateAnnualTax, computeHraExemption, computeLtaExemption, type RegimeConfig } from "./calculation";
 
 // FY 2025-26 configs as seeded in supabase/migrations/0016_seed_tax_years.sql.
 const NEW_REGIME: RegimeConfig = {
@@ -132,5 +132,25 @@ describe("computeHraExemption", () => {
       isMetro: true,
     });
     expect(exemption.toNumber()).toBe(100_000);
+  });
+});
+
+describe("computeLtaExemption", () => {
+  it("exempts the lower of amount spent and the LTA component received, no review needed", () => {
+    const result = computeLtaExemption({ amountSpentAnnual: 20_000, ltaComponentReceivedAnnual: 30_000 });
+    expect(result.exemption.toNumber()).toBe(20_000);
+    expect(result.requiresManualReview).toBe(false);
+  });
+
+  it("caps the exemption at the LTA component and flags for review when the claim exceeds it", () => {
+    const result = computeLtaExemption({ amountSpentAnnual: 50_000, ltaComponentReceivedAnnual: 30_000 });
+    expect(result.exemption.toNumber()).toBe(30_000);
+    expect(result.requiresManualReview).toBe(true);
+  });
+
+  it("exempts the full claimed amount but flags for review when there is no LTA component at all", () => {
+    const result = computeLtaExemption({ amountSpentAnnual: 20_000, ltaComponentReceivedAnnual: null });
+    expect(result.exemption.toNumber()).toBe(20_000);
+    expect(result.requiresManualReview).toBe(true);
   });
 });

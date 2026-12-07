@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireAdminUser } from "@/lib/auth/session";
 import { getActiveCompany } from "@/lib/auth/company-context";
 import { employeeFormSchema } from "@/lib/employees/schema";
+import { DEFAULT_ONBOARDING_TASKS } from "@/lib/onboarding/default-tasks";
 
 export interface EmployeeActionState {
   error?: string;
@@ -101,6 +102,16 @@ export async function createEmployee(
     entity_id: inserted.id,
     after: { employee_code: v.employeeCode, first_name: v.firstName, last_name: v.lastName },
   });
+
+  await supabase.from("employee_onboarding_tasks").insert(
+    DEFAULT_ONBOARDING_TASKS.map((t) => ({
+      employee_id: inserted.id,
+      task_name: t.taskName,
+      description: t.description ?? null,
+      owner_role: t.ownerRole,
+      display_order: t.displayOrder,
+    })),
+  );
 
   revalidatePath("/employees");
   redirect(`/employees/${inserted.id}`);

@@ -3,14 +3,16 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { UserCircle, Receipt, Landmark, ClipboardList, Compass } from "lucide-react";
+import { UserCircle, Receipt, Landmark, ClipboardList, Compass, ListChecks, LogOut } from "lucide-react";
 
 const NAV = [
   { href: "/me", label: "My Profile", icon: UserCircle },
+  { href: "/me/onboarding", label: "My Onboarding", icon: ListChecks },
   { href: "/me/payslips", label: "My Payslips", icon: Receipt },
   { href: "/me/tax", label: "My Tax Summary", icon: Landmark },
   { href: "/me/declarations", label: "Investment Declarations", icon: ClipboardList },
   { href: "/me/itr-planning", label: "ITR Planning", icon: Compass },
+  { href: "/me/exit", label: "Resignation", icon: LogOut },
 ];
 
 export function EmployeeNav({ collapsed }: { collapsed?: boolean }) {

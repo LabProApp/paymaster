@@ -67,6 +67,8 @@ export function computeSurcharge(taxableIncome: Decimal, taxAfterRebate: Decimal
 export interface AnnualTaxEstimateInput {
   grossSalary: number;
   hraExemption?: number; // old regime only; 0 for new regime
+  /** Other Section 10 salary exemptions (e.g. LTA) — old regime only; 0 for new regime. */
+  otherSalaryExemptions?: number;
   otherChapterVIADeductions?: number; // sum of approved 80C/80D/80E/80G/etc, caps applied by caller
   otherIncomeNet?: number; // positive = taxable other income, negative = loss (not set off automatically)
   priorEmployerTdsAlreadyPaid?: number;
@@ -76,6 +78,7 @@ export interface AnnualTaxEstimateInput {
 export interface AnnualTaxEstimateResult {
   grossSalary: Decimal;
   hraExemption: Decimal;
+  otherSalaryExemptions: Decimal;
   incomeFromSalary: Decimal;
   standardDeduction: Decimal;
   chapterVIADeductions: Decimal;
@@ -93,8 +96,12 @@ export interface AnnualTaxEstimateResult {
 export function estimateAnnualTax(input: AnnualTaxEstimateInput): AnnualTaxEstimateResult {
   const grossSalary = new Decimal(input.grossSalary);
   const hraExemption = new Decimal(input.hraExemption ?? 0);
+  const otherSalaryExemptions = new Decimal(input.otherSalaryExemptions ?? 0);
   const standardDeduction = new Decimal(input.config.standardDeduction);
-  const incomeFromSalary = Decimal.max(0, grossSalary.minus(hraExemption).minus(standardDeduction));
+  const incomeFromSalary = Decimal.max(
+    0,
+    grossSalary.minus(hraExemption).minus(otherSalaryExemptions).minus(standardDeduction),
+  );
 
   const chapterVIADeductions =
     input.config.regime === "old" ? new Decimal(input.otherChapterVIADeductions ?? 0) : new Decimal(0);
@@ -117,6 +124,7 @@ export function estimateAnnualTax(input: AnnualTaxEstimateInput): AnnualTaxEstim
   return {
     grossSalary,
     hraExemption,
+    otherSalaryExemptions,
     incomeFromSalary,
     standardDeduction,
     chapterVIADeductions,
@@ -154,4 +162,33 @@ export function computeHraExemption(input: HraExemptionInput): Decimal {
   const cityLimit = basicPlusDa.times(input.isMetro ? 0.5 : 0.4);
 
   return Decimal.min(hraReceived, excessRent, cityLimit);
+}
+
+export interface LtaExemptionInput {
+  amountSpentAnnual: number;
+  /** Annual LTA salary component actually paid, or null if the employer has no such component. */
+  ltaComponentReceivedAnnual: number | null;
+}
+
+export interface LtaExemptionResult {
+  exemption: Decimal;
+  /** True when there's no LTA component to validate the claim against, or the claim exceeds it. */
+  requiresManualReview: boolean;
+}
+
+/**
+ * Section 10(5) LTA exemption: lower of amount actually spent on eligible
+ * travel and the LTA component the employer pays. Block-year eligibility
+ * (2 journeys per 4-calendar-year block) is not validated here.
+ */
+export function computeLtaExemption(input: LtaExemptionInput): LtaExemptionResult {
+  const spent = new Decimal(input.amountSpentAnnual);
+  if (input.ltaComponentReceivedAnnual === null) {
+    return { exemption: spent, requiresManualReview: true };
+  }
+  const componentReceived = new Decimal(input.ltaComponentReceivedAnnual);
+  return {
+    exemption: Decimal.min(spent, componentReceived),
+    requiresManualReview: spent.greaterThan(componentReceived),
+  };
 }

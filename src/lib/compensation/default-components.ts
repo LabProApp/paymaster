@@ -12,7 +12,7 @@
 export interface DefaultComponentSeed {
   code: string;
   name: string;
-  category: "earning" | "deduction" | "employer_contribution";
+  category: "earning" | "deduction" | "reimbursement" | "employer_contribution";
   calcType: "fixed_amount" | "percentage" | "formula_balance";
   percentageBase?: "ctc" | "basic";
   percentageValue?: number;
@@ -65,6 +65,18 @@ export const DEFAULT_COMPONENTS: DefaultComponentSeed[] = [
     proratable: true,
     isTaxable: true,
     displayOrder: 3,
+  },
+  {
+    code: "MEAL_VOUCHER",
+    name: "Meal Vouchers",
+    category: "reimbursement",
+    calcType: "fixed_amount",
+    includedInGross: true,
+    includedInCtc: true,
+    includedInTakeHome: true,
+    proratable: true,
+    isTaxable: false,
+    displayOrder: 4,
   },
   {
     code: "EMP_PF",
